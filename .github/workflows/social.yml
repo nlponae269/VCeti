@@ -1,0 +1,51 @@
+name: social
+
+on:
+  issues:
+    types: [opened]
+
+# Все записи в базу идут по очереди, чтобы не было конфликтов
+concurrency:
+  group: social-db
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  ingest:
+    if: contains(join(github.event.issue.labels.*.name, ','), 'post') || contains(join(github.event.issue.labels.*.name, ','), 'like')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Update data/posts.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_LABELS: ${{ join(github.event.issue.labels.*.name, ',') }}
+        run: node scripts/ingest.mjs
+
+      - name: Commit and push
+        run: |
+          git config user.name "vceti-bot"
+          git config user.email "vceti-bot@users.noreply.github.com"
+          git add data/posts.json
+          git diff --cached --quiet || git commit -m "social: issue #${{ github.event.issue.number }}"
+          git push
+
+      - name: Close issue
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh issue close "${{ github.event.issue.number }}" --comment "Готово ✅ Лента обновится через минуту."
+
+      - name: Report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh issue comment "${{ github.event.issue.number }}" --body "Не получилось обработать запрос 😕 Проверь формат и посмотри логи этого запуска в Actions."

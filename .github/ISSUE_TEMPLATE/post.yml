@@ -1,0 +1,13 @@
+name: Новый пост
+description: Опубликовать пост в ленте VCeti
+title: "post: "
+labels: ["post"]
+body:
+  - type: textarea
+    id: text
+    attributes:
+      label: Текст поста
+      description: До 500 символов. Эмодзи и переносы строк можно.
+      placeholder: Что нового?
+    validations:
+      required: true
